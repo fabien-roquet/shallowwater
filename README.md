@@ -24,6 +24,8 @@ or the [experiment catalogue](#experiment-catalogue). The printable package guid
 is available as [LaTeX source](docs/shallowwater_guide.tex) and
 [PDF](docs/shallowwater_guide.pdf).
 
+ChatGPT has been used to assist in developing the code and documentation.
+
 ## Repository contents
 
 | Location | Contents |
