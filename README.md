@@ -1,221 +1,327 @@
 # Shallow Water Model
 
-A small single-layer shallow-water model for teaching, experimentation, and simple geophysical-fluid-dynamics demonstrations.
+**Author:** Fabien Roquet, Department of Marine Sciences, University of Gothenburg.
 
-The model is intentionally lightweight. It includes tutorial-style Python scripts, guided lab notebooks, and examples covering gravity waves, tsunamis, wind-driven circulation, storm surge, rotation, Rossby waves, tides, and simple abyssal/source-sink flows.
+**Email:** [fabien.roquet@gu.se](mailto:fabien.roquet@gu.se)
 
-## Repository layout
+An educational Python package for geophysical fluid dynamics and oceanography.
+It solves shallow-water equations on a staggered C-grid and includes single-layer,
+reduced-gravity, and N-layer models, with scripts and notebooks illustrating waves,
+adjustment, wind-driven circulation, and barotropic/baroclinic instability.
 
-```text
-src/shallowwater/        Core model package
-notebooks/              Guided lab notebooks
-labs/                   Lab handouts and instructions
-scripts/                Runnable example scripts and helper tools
-animations/             Generated animations; not tracked by git
-.github/                GitHub metadata/workflows; keep tracked
-```
+The package is distributed on [PyPI](https://pypi.org/project/shallowwater/).
+**The current PyPI distribution does not include the multilayer module.**
+Install from this source checkout to use the multilayer API and experiments.
 
-The `animations/` directory is for generated output and should be ignored by git.
+The single-layer API remains available. The multilayer API has a **rigid lid by
+default**, optional free surface, an optional deep inactive reservoir, and
+solid-bottom relief confined to the lowest reference layer. Linearization about
+rest and full nonlinear evolution are selectable; a linear-about-rest run does
+not include instability of an evolving background current.
 
-## Installation from PyPI
+Start with [installation](#installation), the [quick start](#quick-start-single-layer),
+or the [experiment catalogue](#experiment-catalogue). The printable package guide
+is available as [LaTeX source](docs/shallowwater_guide.tex) and
+[PDF](docs/shallowwater_guide.pdf).
 
-Install the released package with pip:
+## Repository contents
+
+| Location | Contents |
+| --- | --- |
+| `src/shallowwater/` | Model parameters, C-grid operators, integration, forcing, diagnostics and plotting. |
+| `scripts/` | Twenty numbered experiment families and shared rendering/continuation helpers. |
+| `notebooks/` | Numbered experiment notebooks corresponding to the scripts. |
+| `labs/` | Five guided laboratory activities, with notebooks and written instructions. |
+| `MT1562_python_lab_waves/` | Course installation instructions, student/solution notebooks, example data and lectures. |
+| `tests/` | Numerical, physical, API, backend and course-material regression checks. |
+| `tools/` | Longer physical validations, performance benchmarks and development tools. |
+| `docs/` | Package guide, multilayer equations/API and physical-validation report. |
+| `animations/` | Generated GIFs, figures, histories and checkpoints; ignored by git. |
+
+## Installation
+
+Use a source checkout for the full experiment collection and the current
+multilayer implementation. Use **Python 3.10 or newer** for the current source
+(which uses Python 3.10 union annotations). Package metadata still declares
+3.9+, so that lower bound alone is insufficient for this checkout. Select a
+Python version compatible with the optional Numba version installed locally.
+Run the following from the repository root:
 
 ```bash
-python -m pip install shallowwater
-```
-
-Optional numba acceleration is available as an extra:
-
-```bash
-python -m pip install "shallowwater[numba]"
-```
-
-Then test that the package imports and inspect the active backend:
-
-```bash
-python -c "import shallowwater; print(shallowwater.backend_info())"
-```
-
-For development from a source checkout, install in editable mode:
-
-```bash
+python -m venv .venv
+source .venv/bin/activate
 python -m pip install -e .
 ```
 
-Developers who use `uv` may instead run `uv sync`; the Master-level course
-materials in `MT1562_python_lab_waves/` use only the pinned PyPI/pip workflow.
-
-## Guided labs
-
-The guided lab material is in `labs/` and `notebooks/`.
-
-Recommended lab sequence:
-
-1. `labs/01_waves_in_a_box.md`  
-   Gravity waves, reflections, and seiches.
-
-2. `labs/02_tsunami_shoaling.md`  
-   Tsunami propagation, variable bathymetry, shoaling, and sponge layers.
-
-3. `labs/02_tsunami_shoaling_sv.md`  
-   Swedish version of the tsunami-shoaling lab.
-
-4. `labs/03_wind_storms_and_coasts.md`  
-   Wind forcing, coastal setup, storm surge, and coastal waves.
-
-5. `labs/04_rotation_geostrophy_rossby.md`  
-   Rotation, geostrophic adjustment, deformation radius, and Rossby waves.
-
-6. `labs/05_ocean_pathways.md`  
-   Gyres, tides, source-sink flows, and reduced-gravity behaviour.
-
-The corresponding notebooks are kept directly in `notebooks/`:
-
-```text
-notebooks/01_waves_in_a_box.ipynb
-notebooks/02_tsunami_shoaling.ipynb
-notebooks/03_wind_storms_and_coasts.ipynb
-notebooks/04_rotation_geostrophy_rossby.ipynb
-notebooks/05_ocean_pathways.ipynb
-```
-
-Notebook outputs should not be committed. See [Keeping notebooks clean](#keeping-notebooks-clean).
-
-## Running example scripts
-
-The older tutorial notebooks have been converted to Python scripts under `scripts/`. These scripts can be used to regenerate examples and animations.
-
-Generated animations are written to:
-
-```text
-animations/
-```
-
-This folder should not be tracked by git.
-
-### Linux
-
-List available scripts:
+On Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1` instead.
+The declared dependencies are NumPy, Matplotlib, Pillow and Jupyter. Optional
+Numba acceleration can be installed with:
 
 ```bash
-uv run ./scripts/run_scripts_linux.sh -l
+python -m pip install -e ".[numba]"
+python -c "import shallowwater; print(shallowwater.backend_info())"
 ```
 
-Run one script:
+The published distribution is available at
+[pypi.org/project/shallowwater](https://pypi.org/project/shallowwater/):
 
 ```bash
-uv run ./scripts/run_scripts_linux.sh scripts/01_wind_gyre.py
+python -m pip install shallowwater
+# Optional acceleration:
+python -m pip install "shallowwater[numba]"
 ```
 
-Run all scripts:
+**This PyPI release does not include the multilayer module.** For
+`MultilayerParams`, `run_multilayer_model` and experiments 16–20, use the source
+checkout and editable installation above. Installing the distribution also does
+not create the repository's scripts, notebooks and course files as a working
+directory. Developers using uv may use `uv sync` and prefix Python commands with
+`uv run`.
+
+Some experiment renderers require **FFmpeg** on PATH; `ffmpeg -version` checks
+availability. The basic `animate_eta(...).save("example.gif")` helper can instead
+write GIFs with Pillow. Building the guide requires a LaTeX installation with
+`latexmk`/`pdflatex`, independently of the Python package.
+
+Select the numerical backend before Python imports the package:
 
 ```bash
-uv run ./scripts/run_scripts_linux.sh -a
+SHALLOWWATER_USE_NUMBA=0 python your_script.py  # NumPy
+SHALLOWWATER_USE_NUMBA=1 python your_script.py  # optional Numba
 ```
 
-### macOS
+In PowerShell use `$env:SHALLOWWATER_USE_NUMBA = "1"` before the Python command.
+Use `backend_info()` to inspect the selected backend. Recalculate time steps
+when changing gravity, depth, resolution, currents or dissipation.
 
-List available scripts:
+## Quick start: single layer
+
+This launches a small Gaussian height disturbance in a closed rotating basin
+and saves a GIF. Lengths are metres, times seconds, velocities m/s, and wind
+stress N/m².
+
+```python
+from pathlib import Path
+import numpy as np
+from shallowwater import (
+    ModelParams, make_grid, setup_initial_state, zero_forcing,
+    compute_dt_cfl, run_model, animate_eta,
+)
+
+grid = make_grid(48, 32, 600e3, 400e3)
+params = ModelParams(H=1000., f0=1e-4, beta=0., linear=True)
+
+def initial(grid, params):
+    return setup_initial_state(
+        grid, params, mode="gaussian_bump", amp=.05, R=60e3,
+    )
+
+dt = compute_dt_cfl(grid, params, cfl=.2)
+out = run_model(
+    3600., dt, grid, params, zero_forcing, initial, save_every=4,
+)
+Path("animations").mkdir(exist_ok=True)
+movie = animate_eta(
+    out, grid, vmin=-.05, vmax=.05, remove_mean=False,
+    contour_levels=np.linspace(-.05, .05, 11),
+)
+movie.save("animations/quickstart.gif", fps=10)
+```
+
+`ModelParams.linear` defaults to `True`; set it to `False` for nonlinear mass
+transport and momentum advection. A reduced restoring gravity provides the
+legacy 1.5-layer approximation. `run_model` uses full fixed time steps, so its
+last time can exceed `tmax` by less than one step; read `out["time"]` for actual
+times. `compute_dt_cfl` estimates the wave/advection limit; rotation, explicit
+diffusion and drag may require a smaller step.
+
+## Quick start: multilayer
+
+The following initializes an internal-interface bump at rest. It illustrates
+adjustment, rather than a prebalanced unstable jet. The default here is full
+nonlinear dynamics with a rigid lid.
+
+```python
+import numpy as np
+from shallowwater import (
+    MultilayerParams, make_grid, reference_layer_thicknesses,
+    compute_multilayer_dt, run_multilayer_model,
+    multilayer_diagnostics, save_multilayer_restart,
+)
+
+grid = make_grid(32, 16, 800e3, 400e3, periodic_x=True)
+params = MultilayerParams(H=(500., 1500.), densities=(1025., 1027.))
+
+def initial(grid, params):
+    x, y = np.meshgrid(grid.x_c, grid.y_c)
+    xi = 2*np.exp(-((x-400e3)**2 + (y-200e3)**2)/(60e3)**2)
+    h = reference_layer_thicknesses(params, grid)
+    h[0] -= xi
+    h[1] += xi
+    return dict(
+        h=h, u=np.zeros((2, grid.Ny, grid.Nx+1)),
+        v=np.zeros((2, grid.Ny+1, grid.Nx)),
+    )
+
+dt = .5*compute_multilayer_dt(grid, params, initial(grid, params))
+out = run_multilayer_model(
+    6*3600., dt, grid, params, ic_fn=initial, save_every=10,
+    out_vars=("h", "u", "v", "z_interfaces", "lid_pressure"),
+)
+last = {key: out[key][-1] for key in ("h", "u", "v")}
+print(multilayer_diagnostics(last, grid, params)["total_energy"])
+save_multilayer_restart("multilayer_restart.npz", out["restart"])
+```
+
+Use `rigid_lid=False` to retain the surface mode and recompute `dt`. For 2.5
+layers, keep two active `H`/`densities` entries and add
+`lower_boundary="reservoir", reservoir_density=1029.`. The half layer is deep
+and motionless; no floating-point layer-count argument is used.
+
+The multilayer runner returns NumPy histories, diagnostics and a restart record.
+Its `tmax` is a duration, including after a restart; the final step is shortened
+to finish that duration. Under a rigid lid, `z_interfaces[0]` is fixed and
+`lid_pressure` is diagnostic pressure divided by reference density, **not sea
+level**. The two runners have different state and callback contracts; see
+[main functions](#main-functions) and the [multilayer API](docs/multilayer.md).
+
+## Running scripts and notebooks
+
+From the repository root, with the environment activated:
 
 ```bash
-uv run ./scripts/run_scripts_mac.sh -l
+python scripts/02_gravity_waves.py --smoke
+python scripts/18_multilayer_modes.py --layers 3
+python scripts/19_topographic_rossby.py
+python scripts/20_surface_comparison.py --smoke
+jupyter lab
 ```
 
-Run one script:
+The `--smoke` examples are brief execution checks, not full physical validations.
+Many newer scripts offer `--quick`, `--replot`, `--case` or output-directory
+options; check their `--help`. Older converted scripts such as 01, 05, 07, 08
+and 09 run their configured experiments directly and do not have a general CLI.
+Do not assume the same options work for every script.
+
+`--replot`, where supported, requires compatible saved data. Caches and
+checkpoints are different: experiment caches check their numerical/forcing
+configuration, whereas a restart requires the caller to supply matching forcing
+and hooks. Full wind spin-ups and free-surface instability integrations can take
+considerably longer than smoke runs. Modern families keep colour limits fixed;
+periodic display copies do not multiply simulated energies.
+
+Optional platform runners list examples or run a selected script:
 
 ```bash
-uv run ./scripts/run_scripts_mac.sh scripts/01_wind_gyre.py
+sh scripts/run_scripts_mac.sh --list
+sh scripts/run_scripts_mac.sh --python scripts/02_gravity_waves.py
+bash scripts/run_scripts_linux.sh --list
 ```
 
-Run all scripts:
+On PowerShell use `scripts/run_scripts_windows.ps1 -List`; without the plain
+Python option, platform wrappers use uv. Their run-all options also launch the
+long experiments.
+
+## Experiment catalogue
+
+Scripts below are under `scripts/`; corresponding numbered notebooks are under
+`notebooks/`. These are teaching experiments. Automated regression tests are
+listed separately under [validation](#validation).
+
+| No. | Experiment | Main process |
+| --- | --- | --- |
+| 01 | [Wind gyres](scripts/01_wind_gyre.py) | Wind-driven basin circulation; linear and nonlinear responses. |
+| 02 | [Gravity waves](scripts/02_gravity_waves.py) | Gaussian disturbance with and without rotation; current directions. |
+| 03 | [Tsunami shoaling](scripts/03_tsunami_shoaling_sponge.py) | Propagation from deep water toward a shelf, shoaling and absorption. |
+| 04 | [Tides](scripts/04_tides.py) | Periodic tidal-potential forcing with and without rotation. |
+| 05 | [Abyssal circulation](scripts/05_abyssal_flow.py) | Localized source and compensating sink in a rotating basin. |
+| 06 | [Seiches](scripts/06_seiche.py) | Standing basin modes, including the (m,n)=(1,0) mode. |
+| 07 | [Equatorial waves](scripts/07_equatorial_waves.py) | Equatorial Kelvin-wave propagation on an equatorial beta plane. |
+| 08 | [Storm surge](scripts/08_storm_surge.py) | Moving atmospheric pressure and wind over a shallow shelf. |
+| 09 | [Coastal Kelvin waves](scripts/09_wind_driven_kelvin_wave.py) | Alongshore wind, coastal setup and release of coastal waves. |
+| 10 | [Geostrophic adjustment](scripts/10_geostrophic_adjustment.py) | Bump/vortex adjustment, rotation comparisons, reduced gravity and 3D views. |
+| 11 | [Rossby eddies](scripts/11_Rossby_wave_propagation.py) | Several eddy sizes; linear/nonlinear and cyclone/anticyclone comparisons. |
+| 12 | [Reduced-gravity gyres](scripts/12_wind_gyre_reduced_gravity.py) | Linear and nonlinear wind-driven active-layer circulation. |
+| 13 | [Barotropic instability](scripts/13_barotropic_instability.py) | Wind-spun-up zonal jet in a periodic channel; advection comparison. |
+| 14 | [Double-gyre adjustment](scripts/14_double_gyre_adjustment.py) | Balanced patches, reversed wind and progressively stronger wind forcing. |
+| 15 | [Inertial motion](scripts/15_inertial_waves.py) | Inertial oscillations, inertia-gravity waves and a localized packet. |
+| 16 | [Baroclinic instability](scripts/16_baroclinic_instability.py) | Two-layer sheared flow, growing waves, eddies and energy conversion. |
+| 17 | [Beta and wind forcing](scripts/17_baroclinic_forcing.py) | Beta stabilization and baroclinic instability generated by surface stress. |
+| 18 | [Multilayer modes](scripts/18_multilayer_modes.py) | Vertical modes with 2.5, three and 5.5 layers; both surface treatments. |
+| 19 | [Topographic Rossby waves](scripts/19_topographic_rossby.py) | Opposite bottom slopes reverse propagation with planetary beta set to zero. |
+| 20 | [Surface-treatment comparison](scripts/20_surface_comparison.py) | Matched nonlinear baroclinic instability under rigid lid and free surface. |
+
+## Main functions
+
+The following names are imported from `shallowwater` unless a submodule is shown.
+
+| Task | Main entry points |
+| --- | --- |
+| Grid and parameters | `make_grid`, `Grid`, `ModelParams`, `MultilayerParams`. |
+| Single-layer integration | `setup_initial_state`, `geostrophic_velocities_from_eta`, `compute_dt_cfl`, `run_model`, `tendencies`, `enforce_bcs`. |
+| Wind and other forcing | `zero_forcing`, `uniform_wind_forcing`, `wind_gyre_forcing`, `make_wind_forcing`, `make_wind_forcing_from_file`, `center_wind_to_staggered`; tidal, storm-surge, coastal-wind and source/sink helpers. |
+| Depth and absorption | `center_depth`, `depth_on_u`, `depth_on_v`, `shelf_bathymetry`, `load_bathymetry`, `wave_speed`, `make_sponge_hook`, `sponge_mask_eta`. |
+| Visualizations | `animate_eta`, `animate_eta_spectrum`, `coast_hovmoller`, `plot_forcings`. |
+| Multilayer initialization | `reference_layer_thicknesses`, `column_depth`, `multilayer_normal_modes`, `modal_initial_state`. |
+| Multilayer evolution | `compute_multilayer_dt`, `run_multilayer_model`, `save_multilayer_restart`, `load_multilayer_restart`. |
+| Multilayer diagnostics | `multilayer_diagnostics`, `multilayer_energy_budget`, `multilayer_pv`. |
+| Geometry/hydrostatics (`shallowwater.multilayer`) | `layer_elevations`, `pressure_coupling`, `hydrostatic_potential`, `linear_wave_speeds`, `validate_multilayer_state`. |
+| Environment | `backend_info`, `__version__`. |
+
+The single-layer initializer returns `(eta, u, v)` and forcing returns
+`(taux_u, tauy_v, Q_eta)` or additionally a potential `phi_eta`. The multilayer
+initializer returns `{"h": ..., "u": ..., "v": ...}`; its forcing returns a
+mapping with optional `taux_u`, `tauy_v` and layer-wise `Q`. Existing tuple
+forcing factories must be adapted before use with the multilayer runner.
+
+For N layers, `h` has shape `(N, Ny, Nx)`, `u` `(N, Ny, Nx+1)` and `v`
+`(N, Ny+1, Nx)`. Under a solid-bottom rigid lid, layer sources must sum to zero
+in every column. `bottom_height` is upward relief from the nominal bottom,
+whereas single-layer `H` is positive-down resting depth. See the
+[PDF guide](docs/shallowwater_guide.pdf) for descriptions and runnable examples.
+
+## Validation
+
+Install pytest separately when running development checks:
 
 ```bash
-uv run ./scripts/run_scripts_mac.sh -a
+python -m pip install pytest
+SHALLOWWATER_USE_NUMBA=0 python -m pytest -q
+SHALLOWWATER_USE_NUMBA=1 python -m pytest -q
+python tools/validate_multilayer_configurations.py
+python tools/validate_multilayer.py
+python tools/benchmark_multilayer.py --profile --memory
 ```
 
-The macOS runner avoids Bash features such as `mapfile`, which are not available in the older Bash version shipped with macOS.
+The current checkout passes 240 tests with each backend. Longer validations
+cover 40 gravity modes across layer counts/closures, instability growth and
+resolution, energy/PV behaviour, topographic waves, and matched surface
+treatments. Detailed evidence, costs and coverage limits are in
+[physical validation](docs/multilayer_validation.md). These are measured
+numerical checks; the spatial scheme does not conserve energy/PV exactly.
 
-### Windows PowerShell
+The model does not provide general wetting/drying, outcropping, evolving density,
+entrainment or arbitrary open boundaries. Multilayer relief is limited to the
+lowest layer over a solid bottom. General-N waves and weak nonlinear flows are
+validated through five active layers; finite-amplitude instability validation
+is currently two-layer. The [action plan](MULTILAYER_PLAN.md) records completed
+M1–M6 work and deferred extensions.
 
-List available scripts:
+## Learning material and documentation
 
-```powershell
-uv run powershell -ExecutionPolicy Bypass -File .\scripts\run_scripts_windows.ps1 -List
-```
+- [Guided labs](labs/README.md): waves in a box; tsunami shoaling; wind/storm/coastal processes; rotation/geostrophy/Rossby waves; ocean pathways. Their notebooks are in `labs/`.
+- [Course material](MT1562_python_lab_waves/README.md) and [course installation](MT1562_python_lab_waves/INSTALLATION.md).
+- [Package guide: PDF](docs/shallowwater_guide.pdf) and [LaTeX source](docs/shallowwater_guide.tex).
+- [Multilayer equations and API](docs/multilayer.md), [validation](docs/multilayer_validation.md), and [development plan](MULTILAYER_PLAN.md).
 
-Run one script:
-
-```powershell
-uv run powershell -ExecutionPolicy Bypass -File .\scripts\run_scripts_windows.ps1 -Script scripts\01_wind_gyre.py
-```
-
-Run all scripts:
-
-```powershell
-uv run powershell -ExecutionPolicy Bypass -File .\scripts\run_scripts_windows.ps1 -All
-```
-
-## Optional numba acceleration
-
-The model can optionally use numba-accelerated operators. By default, the example scripts run without numba so that the code works in the simplest possible environment.
-
-If numba is disabled, scripts may print:
-
-```text
-not using numba
-```
-
-To enable numba on Linux or macOS, set:
+Build the standalone guide from the repository root:
 
 ```bash
-export SHALLOWWATER_USE_NUMBA=1
+latexmk -pdf -cd docs/shallowwater_guide.tex
 ```
 
-Then run a script, for example:
-
-```bash
-uv run ./scripts/run_scripts_mac.sh scripts/01_wind_gyre.py
-```
-
-You can also enable numba for a single command:
-
-```bash
-SHALLOWWATER_USE_NUMBA=1 uv run ./scripts/run_scripts_mac.sh scripts/01_wind_gyre.py
-```
-
-Run all scripts with numba:
-
-```bash
-SHALLOWWATER_USE_NUMBA=1 uv run ./scripts/run_scripts_mac.sh -a
-```
-
-On Windows PowerShell:
-
-```powershell
-$env:SHALLOWWATER_USE_NUMBA = "1"
-uv run powershell -ExecutionPolicy Bypass -File .\scripts\run_scripts_windows.ps1 -All
-```
-
-Check whether numba is installed:
-
-```bash
-uv run python -c "import numba; print(numba.__version__)"
-```
-
-Check whether the numba operators import correctly:
-
-```bash
-uv run python -c "from shallowwater import operators_numba; print('numba operators import OK')"
-```
-
-Numba acceleration is used only when all of the following are true:
-
-1. `numba` is installed.
-2. `src/shallowwater/operators_numba.py` imports successfully.
-3. `SHALLOWWATER_USE_NUMBA=1` is set.
-
-If any of these are false, the scripts should fall back to the pure NumPy implementation.
+The following sections retain detailed settings and reproduction notes for
+individual experiments.
 
 ## Tsunami shoaling example
 
@@ -301,98 +407,6 @@ A git pre-commit hook may also be used, but it is optional. If a custom hook cau
 ```bash
 git config --unset core.hooksPath
 ```
-
-## Git ignore recommendations
-
-The repository should keep `.github/` tracked, but ignore local environments, generated outputs, and Jupyter helper files.
-
-Recommended `.gitignore` entries include:
-
-```gitignore
-# Python cache
-__pycache__/
-*.py[cod]
-*$py.class
-
-# uv / virtual environments
-.venv/
-.uv-cache/
-uv-cache/
-
-# Python build / packaging
-build/
-dist/
-*.egg-info/
-.eggs/
-
-# Test / coverage output
-.pytest_cache/
-.coverage
-htmlcov/
-.tox/
-.nox/
-
-# Jupyter
-.ipynb_checkpoints/
-.virtual_documents/
-
-# Generated model outputs
-animations/
-outputs/
-figures/
-movies/
-*.mp4
-*.mov
-*.avi
-*.gif
-*.webm
-
-# Generated data / diagnostics
-*.nc
-*.h5
-*.hdf5
-*.zarr/
-*.npz
-
-# Logs
-*.log
-
-# OS/editor files
-.DS_Store
-Thumbs.db
-.vscode/
-.idea/
-*.swp
-*.swo
-
-# Local environment config
-.env
-.env.*
-```
-
-Do not ignore `.github/`; it is normally used for GitHub Actions, issue templates, pull-request templates, and other repository metadata.
-
-## Development notes
-
-Run a quick import check:
-
-```bash
-uv run python -c "import shallowwater; print('OK')"
-```
-
-Compile the scripts to catch syntax errors:
-
-```bash
-uv run python -m py_compile scripts/*.py
-```
-
-Run a single example before running all scripts:
-
-```bash
-uv run ./scripts/run_scripts_mac.sh scripts/01_wind_gyre.py
-```
-
-Replace `run_scripts_mac.sh` with the Linux or Windows runner as appropriate.
 
 ## Experiment 02: gravity waves with and without rotation
 
@@ -493,27 +507,73 @@ and final diagnostics are recorded beside the numerical cache. The sponge
 applies only nonpositive kinetic-energy work and leaves the mass tendency
 unchanged apart from the model's original continuity equation.
 
-Experiment 10 also has a two-panel 3D surface comparison, with rotation
-on the left and f = 0 on the right. Both branches start with **identical height
-and velocity fields** computed using the rotating setup, and have identical
-friction; only f changes during evolution. This isolates the role of rotation
-in retaining a height anomaly.
+Experiment 10 also has two separate **two-panel linear 3D animations**,
+with rotation on the left and f = 0 on the right:
+
+- `eta_10_3d.gif`: the original H = 1000 m Gaussian bump of radius 200 km,
+  partially stabilized by an initial geostrophic vortex. Both panels start
+  with identical height and velocity fields computed with the rotating f.
+- `eta_10_3d_large.gif`: the same height bump, but **zero initial velocity**.
+  It uses **H = 1000 m and reduced gravity g = 0.01 m/s²**, giving
+  Ld = sqrt(gH)/|f| = 31.62 km and **R/Ld ≈ 6.32** in the rotating panel.
+  The nonrotating panel uses the same H and g; Ld is not defined at f = 0. The larger R/Ld supports stronger retention of
+  the bump by geostrophic adjustment, without imposing an initial vortex.
 
 ```bash
 python scripts/10_geostrophic_adjustment.py --view 3d
-python scripts/10_geostrophic_adjustment.py --view 3d --replot
+python scripts/10_geostrophic_adjustment.py --view 3d --3d-case original --replot
+python scripts/10_geostrophic_adjustment.py --view 3d --3d-case large --replot
 ```
 
-This writes `eta_10_3d.gif`, `eta_10_3d_initial.png` and
-`eta_10_3d_final.png`. Both runs stop at **36 hours**, saving uniformly every
-**two minutes** throughout. At 10 fps the movie lasts 108.1 seconds, with no
-change in playback speed. The view zooms to **[1000,3000] × [1000,3000] km**;
-the full 4000 km basin is simulated. Camera, colour and height scales match
-between panels and remain fixed. Relief is exaggerated and heights are in
-centimetres. The GIF uses ffmpeg to stream frames without retaining the whole
-movie in memory. Separate caches are `experiment_10_3d_adjustment.npz` and
-`experiment_10_3d_no_rotation.npz`. `--hours` changes the 3D duration;
-`--view both` also renders the original 2D experiment.
+The default 3D command produces both GIFs and their `_initial.png` / `_final.png`
+stills. `--3d-case` selects just one. The original movie stops at **5 hours**, with two-minute saved intervals.
+The reduced-gravity movie stops at **300 hours**, with frames every **3 hours**
+and the clock labelled in hours throughout. At 10 fps it lasts 10.1 seconds.
+This shows the visible adjustment; it does not claim the strict 1% force-balance
+criterion is met by 300 hours. `--large-hours 0` enables the optional longer
+convergence run. Current readouts use mm/s for this weak-flow case.
+Both views zoom to **[1000,3000] × [1000,3000] km** while simulating the full
+4000 km basin. Colour/height scales and cameras are fixed. Smooth vertex
+colours, supersampling and per-pixel depth checks give smooth surfaces and
+hide arrows behind the bump; vertical relief is exaggerated.
+
+Equal-length horizontal arrows show direction on a 10 × 10 grid, only where
+speed exceeds 10% of the maximum sampled speed across that rotation pair.
+Their display length is 55 km. Each panel reports its peak sampled current.
+Caches are `experiment_10_3d_{linear,large}_{rotating,nonrotating}.npz` plus
+configuration JSON; `experiment_10_3d.json` and `experiment_10_3d_large.json`
+record display settings, balance diagnostics and the reference deformation
+radius. `--hours` controls the original comparison; `--large-hours` sets the large-case
+duration in hours and `--large-frame-hours`
+controls reduced-gravity snapshot spacing and `--large-max-days` its safety
+limit. The latter resumes a compatible unfinished checkpoint. Use `--frames`
+to limit the reduced-gravity movie frame count; `--view both` also renders the original 2D experiment.
+
+`eta_10_large.gif` provides a standard 2D map of the **same rotating data** used
+in `eta_10_3d_large.gif`, with matching 300-hour duration and three-hour frames.
+It follows the original eta_10 map style: sea-level anomaly, a fixed shared-time
+colour range and 21 contour levels. To render directly from the saved history:
+
+```bash
+python scripts/10_geostrophic_adjustment.py --view large-map
+```
+
+Generating the large 3D comparison also produces this 2D companion. No separate
+simulation is run for the map. `experiment_10_large.json` records the source,
+times and plotting settings.
+
+The **small** companion changes only the Gaussian radius to **100 km**:
+`eta_10_3d_small.gif` (also saved as `eta10_3d_small.gif`) compares rotation and
+f = 0, and `eta_10_small.gif` maps the rotating history in 2D. It uses the same
+H = 1000 m, g = 0.01 m/s², 50 cm Gaussian coefficient, zero initial currents,
+300-hour duration, three-hour snapshots, grid, friction and views as the large
+case. Thus R/Ld is approximately 3.16. Its 2D colour scale matches the existing
+large map for direct comparison.
+
+```bash
+python scripts/10_geostrophic_adjustment.py --view 3d --3d-case small
+python scripts/10_geostrophic_adjustment.py --view small-map
+```
 
 ## Experiment 11: linear and nonlinear Rossby eddies
 
@@ -551,11 +611,12 @@ Both nonlinear vortices remain compact through day 60, with southward
 anticyclonic and northward cyclonic deflection. The initial shape adjusts;
 the anticyclone is not destroyed outright.
 
-The first three days of each tiny movie use finer saved-time spacing (about an
-hour), followed by the original later spacing. The current sampling regime is
-stated in the title; both panels always share the same physical time. Numerical
-integration uses a fixed small time step throughout. Continuations at saved
-integer steps are checked against uninterrupted integration.
+Both tiny movies use the original coarse time spacing from start to end
+(about half a day per frame), without a separate initial sampling phase. Both
+panels share the same physical times. Extra early states remain available in
+the numerical caches for diagnostics; the movies select the existing coarse
+states without interpolation. Numerical integration keeps its fixed small
+time step throughout.
 
 All panels share kilometre axes, a fixed ±0.08 m height scale, and contours every
 0.01 m. Each case saves separate `experiment_11_*_linear.npz` and
@@ -638,9 +699,13 @@ importing them does not launch a simulation.
 closed with free-slip walls in y. A steady eastward surface stress proportional
 to `sech²((y-yc)/W)`, with `W = 100 km`, builds a jet from rest for 25 days. A tiny
 balanced periodic disturbance is then added, and the unchanged stress acts for
-another 100 days. The main comparison uses strong wind with momentum advection
+another 200 days. The main comparison uses strong wind with momentum advection
 enabled and disabled. Add `--include-weak` to also run the weak-wind case for
-numerical diagnostics. All cases retain nonlinear mass
+numerical diagnostics. `--days` sets the evolution time after the seed; the
+default 201 frames retain about one day per frame through day 200. Use
+`--replot` to redraw matching saved diagnostics without reintegration, or
+`--case strong` / `--case strong_no_advection` to compute a branch separately.
+All cases retain nonlinear mass
 transport and the dependence of wind acceleration on local layer thickness.
 
 The default grid is 160 × 96 (`--quick`: 80 × 48). The weak and strong peak
@@ -662,7 +727,8 @@ Generated files in `animations/`:
   to `animations/archive/` when that archive name is free.
 - `experiment_13_diagnostics.png`: eddy energy, final jet, and final PV gradient.
 - `experiment_13_*.npz` and `.json`: numerical diagnostics, coordinates, stress,
-  spin-up histories, streamfunction and vorticity fields, and run parameters.
+  spin-up histories, streamfunction and vorticity fields, run parameters, and
+  the final full eta/u/v state for later continuation.
 
 The streamfunction satisfies `laplacian(psi) = zeta`, with periodic x and
 constant values at the channel walls. Their difference preserves the integral
@@ -844,6 +910,31 @@ absent regardless of this flag. The original linear/nonlinear defaults remain
 unchanged. Wall-normal momentum tendencies are now constrained at each RK stage,
 so saved wall velocities obey the same boundary condition used for fluxes.
 
+### Longer wind-step animation: 2,160 days
+
+The displayed wind-step comparison now extends the existing **1,080-day**
+trajectory to **2,160 days**. It restarts both models from their saved final
+eta/u/v fields and holds the final wind at **0.10 N/m²** for another 1,080 days.
+The existing 80-day drag, 500 m²/s viscosity, grid and equations are retained.
+The original trajectory is preserved sample for sample; the balanced-patch
+experiment is separate.
+
+```bash
+python scripts/14_double_gyre_adjustment.py --extend-wind-days 1080
+python scripts/14_double_gyre_adjustment.py --extend-wind-days 1080 --replot
+```
+
+Restart chunks are cached under `animations/wind_step_extension/`, and each
+branch has an `experiment_14_wind_extended_sweep_{linear,nonlinear}.npz`
+history with final restart states. The combined archive and metadata use
+`experiment_14_wind_extended_sweep`. The GIF has **481 frames at 10 fps**, about
+twice its former playback duration. Its earlier version is preserved as
+`animations/archive/eta_14_wind_step_before_extension.gif`. For separate jobs,
+add `--ramp-case linear` or `--ramp-case nonlinear`, then use the replot command
+to assemble and render them. The physical continuation is uninterrupted;
+temporal-mean diagnostics retain the existing centred-filter convention
+within each saved chunk.
+
 ## Experiment 15: inertial motion and inertia–gravity waves
 
 ```bash
@@ -892,3 +983,196 @@ writes a numerical `.npz` history and `.json` configuration/diagnostics; caches
 include solver and experiment fingerprints. The matching notebook calls this
 same script. See [Price's Coriolis tutorial, part 2](https://ocw.mit.edu/courses/res-12-001-topics-in-fluid-dynamics-fall-2024/mitres_12_001_f24_essay3_pt2.pdf)
 for the shallow-water inertia–gravity dispersion relation and inertial limit.
+
+## Experiment 16: two-layer baroclinic instability
+
+The current animation family follows a localized, vertically sheared jet and a
+moving internal interface in the full nonlinear two-layer model, with a rigid
+lid and no wind. Both reference layers are 500 m deep; densities are 1025 and
+1027 kg/m³, f = 1e-4 s⁻¹, and Ah = 2 m²/s. The internal deformation radius is
+21.9 km. The background interface has a tanh profile, balanced by opposing
+sech² jets with peak speeds ±0.025 m/s.
+
+Two wavelengths are simulated on a 458 × 172 km periodic channel (64×24 cells),
+then repeated twice for a four-wavelength display. The dashed seam and captions
+identify that repetition. Energies and diagnostics are integrated only over the
+simulated domain. The histories run for 250 days with one frame every 1.25 days
+at 10 fps; all axes and colour ranges remain fixed.
+
+The three views use the same numerical history:
+
+- `animations/eta_16_baroclinic_instability.gif`: interface displacement,
+  upper/lower relative vorticity ζ/f, and transport-weighted barotropic
+  streamfunction. There are no current arrows or energy curves in this view.
+- `animations/eta_16_displacement_energy.gif`: interface displacement and
+  energy curves side by side, including barotropic kinetic energy.
+- `animations/eta_16_baroclinic_instability_3d.gif`: a smooth, shaded internal
+  interface coloured by upper-layer relative vorticity. The floor shows
+  barotropic streamfunction. Vertical relief is exaggerated and no arrows are
+  drawn; the 3D interpolation is cosmetic and does not change model data.
+
+Reproduce all three, resuming compatible numerical checkpoints where available:
+
+```bash
+SHALLOWWATER_USE_NUMBA=1 python scripts/16_baroclinic_instability.py --localized --quick --days 250 --frame-days 1.25 --output-dir animations/experiment_16_two_waves --render-dir animations
+```
+
+Add `--replot` to require existing compatible data, and `--view maps`,
+`--view energy` or `--view 3d` to render only one view. `--view all` is the default.
+Here `--quick` selects 32 cells per wavelength, giving 64 zonal cells for the
+new two-wave simulation; omit it for 64 cells per wavelength. `--wavelengths`
+controls the physical localized-channel length, while `--display-repeats`
+changes only the drawing. Without `--localized`, the original uniform-shear
+single-wavelength, 180-day validation case remains available. GIF encoding
+requires ffmpeg. The [notebook](notebooks/16_baroclinic_instability.ipynb) calls
+this implementation.
+
+Data and restarts are under `animations/experiment_16_two_waves/`. Movie metadata
+in `experiment_16_maps.json`, `experiment_16_energy.json` and
+`experiment_16_3d.json` identify the physical domain, visual copies, units and
+fixed plot ranges. The earlier uniform-shear experiment and localized four-wave
+histories are retained. The two-wave computation reproduces the four-wave
+energies per wavelength to 5e-10 relative tolerance. Minimum layer thickness is
+492.28 m; numerical energy defect is 1.27% of peak eddy energy and the maximum
+PV spectral-tail fraction is 0.49%.
+
+The blue energy curve is **zonal-mean APE**. Its rebound after about day 151
+comes with an eddy meridional thickness flux that rebuilds the mean interface
+slope. This is consistent with nonlinear wave–mean-flow vacillation. The walls
+may affect the cycle; the budget does not isolate a reflection mechanism.
+`experiment_16_ape_rebound.json` and the saved flow diagnostics record the signed
+mean/eddy transport contributions. See the [validation report](docs/multilayer_validation.md)
+for the earlier uniform-shear QG benchmark, controls and resolution checks.
+
+
+## Experiment 17: beta stabilization and wind-driven instability
+
+`17_baroclinic_forcing.py` adds two complementary rigid-lid, nonlinear two-layer
+experiments. They use the same layer properties and periodic channel dimensions
+as experiment 16, with two physical wavelengths repeated twice for display.
+
+**Beta stabilization:** `animations/eta_17_beta_stabilization.gif` compares
+β/βcrit = 0, 0.5 and 1.5 for identical vertically sheared, uniform zonal currents
+(±0.025 m/s) and the same 1 m seed. Each basic interface slope is corrected for
+its local f(y), so all three initial currents are balanced. Here
+βcrit = f₀²(U₁−U₂)/(g′H) = 5.22e-11 m⁻¹ s⁻¹ is the equal-depth QG threshold.
+The movie shows interface **departure from its zonal mean**: this removes the
+different balanced slopes from the comparison. The first two cases grow; the
+strong-beta case has same-sign basic-state PV gradients and remains bounded.
+The 180-day validation includes measured growth against independent QG
+predictions and `animations/experiment_17_beta_diagnostics.png`.
+
+**Wind-generated instability:** `animations/eta_17_wind_driven.gif` starts with
+exactly flat interfaces and zero velocity. Upper-layer stress ramps over 20 days
+to τx = 0.01 sin(πy/Ly) N/m²; bottom drag has a 50-day time scale. Wind runs use Ah=50 m²/s to damp
+grid-scale vorticity during saturation (the beta sweep uses Ah=2 m²/s). A temporary
+1% zero-zonal-mean wind modulation breaks symmetry during the first ten days;
+it is then removed. The remaining steady wind builds the jet and interface
+slope, supplying their energy. The movie shows interface displacement,
+upper/lower relative vorticity and barotropic streamfunction. A separate
+linear-about-rest control receives identical forcing; it cannot represent
+instability of the evolving current. Diagnostics distinguish late eddy growth
+from directly forced spin-up and check wind input, dissipation and APE transfer.
+The wind run extends to 600 days. This is an idealized channel demonstration,
+not a calibrated ocean circulation experiment.
+
+```bash
+SHALLOWWATER_USE_NUMBA=1 python scripts/17_baroclinic_forcing.py --case beta
+SHALLOWWATER_USE_NUMBA=1 python scripts/17_baroclinic_forcing.py --case wind
+```
+
+Default resolution is 64×24, with snapshots every 1.5 days and GIFs at 10 fps.
+The wind movie draws every second snapshot (three days per frame).
+`--case all` runs both families; `--replot` requires matching saved checkpoints;
+`--diagnostics-only` skips rendering. Every numerical cache records parameters,
+forcing and a physics fingerprint. Histories and restarts live under
+`animations/experiment_17/`; `experiment_17_*_validation.json` and diagnostics
+figures record quantitative checks. The matching notebook calls the same script.
+
+
+## Experiment 18: vertical modes with 2.5, three and N + 1/2 layers
+
+The multilayer API now has numerical wave validation for 1, 2, 3 and 5 active
+layers, with both solid-bottom and inactive-reservoir closures and both surface
+treatments. Forty propagating modes are checked against the discrete wave
+frequencies, with amplitude, energy, volume, restart and backend checks. A
+one-layer rigid solid column has no gravity mode; its barotropic dynamics are
+tested separately. Broader finite-amplitude instability validation remains
+limited to the two-layer examples.
+
+```bash
+SHALLOWWATER_USE_NUMBA=1 python scripts/18_multilayer_modes.py --layers 2 --boundary reservoir
+SHALLOWWATER_USE_NUMBA=1 python scripts/18_multilayer_modes.py --layers 3
+SHALLOWWATER_USE_NUMBA=1 python scripts/18_multilayer_modes.py --layers 5 --boundary reservoir
+SHALLOWWATER_USE_NUMBA=1 python scripts/18_multilayer_modes.py --layers 3 --surface free
+```
+
+These generate `eta_18_2p5_layers.gif`, `eta_18_3_layers.gif`,
+`eta_18_5p5_layers.gif`, and `eta_18_3_layers_free.gif` under `animations/`.
+The half layer is a deep motionless reservoir. The map shows interface
+displacement; the section shows all active layers with labelled vertical relief
+exaggeration. Colour limits and axes are fixed. Defaults retain full nonlinear
+terms with a small wave amplitude and f=0, isolating the vertical gravity modes.
+Use `--mode` to select a zero-based index sorted from slow to fast, `--linear`
+for the resting-state linear equations, and `--replot` to require compatible
+cached histories. Normal-mode vectors are available through
+`multilayer_normal_modes`; `modal_initial_state` creates the plane-wave seed.
+The [notebook](notebooks/18_multilayer_modes.ipynb) reproduces these four views.
+
+## Experiment 19: topographic Rossby waves
+
+The multilayer solver supports optional `bottom_height` over a solid bottom,
+confined to the lowest reference layer. Positive values are upward relief from
+`-sum(H)`; they must leave the lowest layer positive. Use
+`reference_layer_thicknesses(params, grid)` to build the flat-interface resting
+state. Under a rigid lid the pressure solver switches from its direct FFT solve
+to FFT-preconditioned conjugate gradients for variable total depth. Both surface
+treatments, exact rest, manufactured pressure, energy, projection and restart
+geometry are tested. No reservoir bathymetry, land masks or outcropping.
+
+```bash
+SHALLOWWATER_USE_NUMBA=1 python scripts/19_topographic_rossby.py
+```
+
+`animations/eta_19_topographic_rossby.gif` compares flat, northward-shoaling and
+northward-deepening bottoms with planetary beta=0. Full nonlinear terms are
+retained at small amplitude. The plotted variable is **transport streamfunction**,
+not sea level: the one-layer rigid lid stays flat. Reversing the slope reverses
+the Rossby-wave propagation; measured frequencies agree with the effective-beta
+approximation within 1%. The [notebook](notebooks/19_topographic_rossby.ipynb)
+calls the same implementation. Geometry and closure details are in the
+[multilayer API document](docs/multilayer.md#bathymetry-example-and-geometric-restrictions).
+
+## Experiment 20: rigid-lid versus free-surface instability
+
+```bash
+SHALLOWWATER_USE_NUMBA=1 python scripts/20_surface_comparison.py
+```
+
+`animations/eta_20_surface_comparison.gif` compares the same nonlinear two-layer
+shear instability under rigid lid and free surface, including saturation over
+180 days. Both begin with the same internal interface and projected velocities;
+the free surface includes its geostrophically balanced elevation. The comparison
+retains g=9.81 m/s² and densities 1025/1027 kg/m³. The free-surface run resolves
+the fast external gravity mode and is substantially more expensive.
+
+The movie shows internal-interface departure from the zonal mean on shared,
+fixed scales. One physical wavelength is repeated twice per panel. Actual free
+sea-level amplitude, early growth and eddy energy are in the separate
+`experiment_20_surface_diagnostics.png`; lid pressure is never displayed as sea
+level. Histories and checkpoints are under
+`animations/m6_validation/surface_comparison/`. `--replot` requires matching
+caches, `--case rigid/free` computes either branch, and `--smoke` runs a short
+example. The [notebook](notebooks/20_surface_comparison.ipynb) uses the same script.
+
+Validation commands for the M6 configuration and topographic additions:
+
+```bash
+SHALLOWWATER_USE_NUMBA=1 python tools/validate_multilayer_configurations.py
+SHALLOWWATER_USE_NUMBA=0 python tools/validate_multilayer_configurations.py --output-dir animations/m6_validation/configurations_numpy
+SHALLOWWATER_USE_NUMBA=1 python tools/benchmark_multilayer.py --profile --memory
+```
+
+The [validation report](docs/multilayer_validation.md) records measured agreement,
+costs and limitations. The [development plan](MULTILAYER_PLAN.md) tracks the
+completed gates and deferred extensions.

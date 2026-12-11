@@ -1,0 +1,612 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=23mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype}
+\usepackage{amsmath,amssymb,booktabs,longtable,array,ragged2e}
+\usepackage{xcolor,listings}
+\usepackage[colorlinks=true,linkcolor=blue!45!black,urlcolor=blue!50!black]{hyperref}
+\usepackage{enumitem}
+\setlist{nosep}
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{2em}
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\lstset{basicstyle=\ttfamily\footnotesize,columns=fullflexible,
+ breaklines=true,keepspaces=true,showstringspaces=false,upquote=true,
+ frame=single,rulecolor=\color{black!20},backgroundcolor=\color{black!2},
+ keywordstyle=\color{blue!60!black},commentstyle=\color{green!35!black},
+ stringstyle=\color{red!45!black},tabsize=4}
+\title{\textbf{Shallowwater}\\Package and experiment guide}
+\author{Fabien Roquet\\
+Department of Marine Sciences\\
+University of Gothenburg\\
+\href{mailto:fabien.roquet@gu.se}{\texttt{fabien.roquet@gu.se}}}
+\date{11 December 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+Shallowwater is a Python package for teaching and exploring geophysical fluid
+ dynamics and oceanography. It provides single-layer, reduced-gravity and
+multilayer shallow-water models, together with runnable experiments,
+animations, notebooks and course material. This guide describes installation,
+basic operation, the twenty experiment families and the principal functions.
+It distinguishes the established single-layer interface from the experimental
+multilayer interface, whose default is a rigid lid. Reproduction commands refer
+to the repository root and the current source checkout. The package is
+distributed on PyPI, but the current PyPI distribution does not include the
+multilayer module; those features require installation from the source checkout.
+\end{abstract}
+\setcounter{tocdepth}{1}
+\tableofcontents
+\clearpage
+
+\section{Purpose and model scope}
+The package is designed for transparent numerical experiments rather than
+operational forecasting. Its examples connect gravity waves, rotation,
+geostrophic adjustment, wind-driven circulation and hydrodynamic instability.
+The project is distributed under the MIT license. The repository address is
+\url{https://github.com/fabien-roquet/shallowwater}.
+
+For a layer of thickness $h$ and horizontal velocity $\boldsymbol{u}$, the
+underlying shallow-water equations have the form
+\begin{align}
+ \partial_t h+\nabla\cdot(h\boldsymbol{u})&=Q,\\
+ \partial_t\boldsymbol{u}+(\boldsymbol{u}\cdot\nabla)\boldsymbol{u}
+ +f\widehat{\boldsymbol{z}}\mathbin{\times}\boldsymbol{u}
+ &=-\nabla\Phi+\frac{\boldsymbol{\tau}}{\rho_0 h}
+ -r\boldsymbol{u}+A_h\nabla^2\boldsymbol{u}.
+\end{align}
+Here $Q$ is a thickness source, $f=f_0+\beta(y-y_0)$ is the Coriolis parameter,
+$\Phi$ is a pressure potential, $\boldsymbol{\tau}$ is a stress per unit area,
+$r$ is a drag rate and $A_h$ is lateral viscosity. The implementation uses a
+vector-invariant momentum form. In a single layer $h=H+\eta$ and
+$\Phi=g\eta$, with optional additional imposed potential. Reduced-gravity
+experiments use a reduced restoring acceleration and an active-layer height
+or interface anomaly.
+
+Horizontal fields use an Arakawa C-grid. Thickness and height are cell-centred;
+$u$ and $v$ are on the corresponding cell faces. Integration uses explicit
+third-order strong-stability-preserving Runge--Kutta stages. The multilayer
+runner evolves layer thicknesses and face transports; a rigid solid-column
+pressure constraint is enforced consistently with those variables. Rectangular
+closed basins and zonally periodic channels are supported, with impermeable
+north/south walls. Periodic $u$ endpoint columns represent the same face.
+
+\subsection{Single layer, reduced gravity and multiple layers}
+\begin{itemize}
+\item \code{ModelParams} and \code{run_model} form the original single-layer
+ API. \code{linear=True} is its default. Setting \code{linear=False} retains
+ nonlinear mass transport and momentum advection. A reduced value of
+ \code{g} provides the legacy reduced-gravity or 1.5-layer examples.
+\item \code{MultilayerParams} and \code{run_multilayer_model} provide $N$
+ active layers of fixed, stably increasing density. Nonlinear dynamics and a
+ rigid lid are the defaults. \code{rigid_lid=False} retains a free surface.
+\item A solid bottom gives an $N$-layer model. Selecting
+ \code{lower_boundary="reservoir"} and a denser
+ \code{reservoir_density} gives $N$ active layers above a deep motionless
+ reservoir: the $N+\tfrac12$-layer interpretation. Thus 2.5 layers means two
+ active layers, not a floating-point layer-count argument.
+\end{itemize}
+Both APIs linearize about rest when their linear option is enabled. They do
+not evolve a prescribed moving reference current. A linear-about-rest control
+cannot demonstrate shear instability of a finite background current. Full
+nonlinear runs can nevertheless remain close to linear dynamics at small
+amplitude. The independent \code{momentum_advection} switch omits only momentum
+advection when nonlinear continuity is retained.
+
+For a solid-bottom rigid lid, the surface is fixed and
+$\sum_i h_i=D(x,y)$. Diagnostic lid pressure is \emph{not} sea-level elevation.
+Above an inactive reservoir the lowest active interface can move, so the active
+column is not subject to that solid-column depth constraint. The reservoir
+closure does not restore an independent full-depth external gravity mode when
+its free-surface option is selected.
+
+\section{Installation}
+\subsection{Source checkout}
+Use the source checkout for the full experiment collection and the current
+multilayer implementation. Use \textbf{Python 3.10 or newer} for the current
+source, which uses Python 3.10 union annotations. Package metadata still
+declares 3.9+, so that lower bound alone is insufficient for this checkout.
+NumPy, Matplotlib, Pillow and Jupyter are declared dependencies. From the
+repository root on Linux or macOS:
+\begin{lstlisting}[language=bash]
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+python -c "import shallowwater; print(shallowwater.backend_info())"
+\end{lstlisting}
+On Windows PowerShell, replace the activation line with
+\begin{lstlisting}
+.\.venv\Scripts\Activate.ps1
+\end{lstlisting}
+Optional acceleration is installed with
+\begin{lstlisting}[language=bash]
+python -m pip install -e ".[numba]"
+\end{lstlisting}
+Choose a Python version compatible with the optional Numba version installed
+locally. Developers using uv may use \code{uv sync} and prefix Python commands
+with \code{uv run}. The course directory has its own pinned installation
+instructions and should be used as directed for that course.
+
+\subsection{Published package and external programs}
+The package is distributed on PyPI:
+\url{https://pypi.org/project/shallowwater/}. Install the published package with:
+\begin{lstlisting}[language=bash]
+python -m pip install shallowwater
+# Optional acceleration:
+python -m pip install "shallowwater[numba]"
+\end{lstlisting}
+\textbf{The current PyPI distribution does not include the multilayer module.}
+Use the source checkout and editable installation above for
+\code{MultilayerParams}, \code{run_multilayer_model} and experiments 16--20.
+Installing a distribution also does not create the repository's script,
+notebook and course directories as a working tree. The declared checkout
+version is 0.1.4; it should not be taken as a description of the feature set
+currently distributed on PyPI.
+
+Many experiment renderers require FFmpeg on the executable search path:
+\begin{lstlisting}[language=bash]
+ffmpeg -version
+\end{lstlisting}
+The basic \code{animate_eta} helper can save GIFs through Pillow without FFmpeg;
+its video output and several custom experiment renderers use FFmpeg. A LaTeX
+installation is needed only to rebuild this document:
+\begin{lstlisting}[language=bash]
+latexmk -pdf -cd docs/shallowwater_guide.tex
+\end{lstlisting}
+The document has no external figure or bibliography dependencies.
+
+\subsection{Numerical backend}
+Set the backend preference before importing the package:
+\begin{lstlisting}[language=bash]
+SHALLOWWATER_USE_NUMBA=0 python your_script.py
+SHALLOWWATER_USE_NUMBA=1 python your_script.py
+\end{lstlisting}
+PowerShell uses \code{$env:SHALLOWWATER_USE_NUMBA = "1"} before running Python.
+Inspect \code{backend_info()} for the selected backend and dependency versions.
+Numba has an initial compilation cost; warm-run timings exclude this cost.
+
+\section{Repository contents}
+\begin{longtable}{@{}L{0.33\linewidth}L{0.63\linewidth}@{}}
+\toprule Location & Contents\\\midrule\endhead
+\code{src/shallowwater/} & Parameters, grids, operators, dynamics, runners,
+ forcing, bathymetry, diagnostics and visualization.\\
+\code{scripts/} & Numbered experiment families 01--20, shared renderers and
+ continuation helpers, plus platform launchers.\\
+\code{notebooks/} & The numbered experiment notebooks.\\
+\code{labs/} & Five guided laboratory activities, their notebooks and written
+ instructions.\\
+\code{MT1562_python_lab_waves/} & Course installation notes, student and solution
+ notebooks, example input data, lectures and validation tools.\\
+\code{tests/} & Automated API, numerical, physical, backend, restart and
+ course-material regressions.\\
+\code{tools/} & Longer physical benchmarks, configuration validation,
+ performance profiling and development helpers.\\
+\code{docs/} & This guide, multilayer equations/API and physical-validation
+ documentation.\\
+\code{animations/} & Generated animations, figures, histories and restart
+ checkpoints; intentionally excluded from version control.\\
+\bottomrule
+\end{longtable}
+Experiment notebooks and guided lab notebooks are distinct collections. The
+five guided lab topics are waves/seiches, tsunami shoaling, wind/storm/coastal
+processes, rotation/geostrophy/Rossby waves, and ocean pathways. Their notebooks
+are in \code{labs/}; course notebooks are in the course directory.
+
+\section{Running the package}
+\subsection{Experiment scripts and notebooks}
+With the environment activated, run from the repository root:
+\begin{lstlisting}[language=bash]
+python scripts/02_gravity_waves.py --smoke
+python scripts/18_multilayer_modes.py --layers 3
+python scripts/19_topographic_rossby.py
+python scripts/20_surface_comparison.py --smoke
+jupyter lab
+\end{lstlisting}
+Open a numbered notebook in Jupyter for an experiment, or a notebook in
+\code{labs/} for a guided activity. Generated results normally go to
+\code{animations/}. Keep notebook outputs out of version control; the repository
+provides stripping helpers.
+
+Newer scripts commonly provide \code{--case}, \code{--quick}, \code{--smoke},
+\code{--replot} or output-directory options. Check the individual script's
+\code{--help}. Older converted scripts such as 01, 05, 07, 08 and 09 run their
+configured experiment directly and do not have a general command-line parser.
+A smoke run checks execution over a short interval; it does not replace the
+full physical validation. Full wind spin-ups and free-surface instability runs
+can take considerably longer.
+
+\code{--replot}, when provided, requires compatible saved numerical data.
+Experiment caches can include model and forcing fingerprints, whereas a state
+restart alone does not capture an arbitrary forcing function or hook. A user
+continuing a restart must supply matching callbacks. A rendering-only periodic
+copy adds no physical domain or energy to the simulation.
+
+Optional platform launchers include
+\begin{lstlisting}[language=bash]
+sh scripts/run_scripts_mac.sh --list
+sh scripts/run_scripts_mac.sh --python scripts/02_gravity_waves.py
+bash scripts/run_scripts_linux.sh --list
+\end{lstlisting}
+PowerShell provides \code{scripts/run_scripts_windows.ps1 -List} and a
+\code{-Python} switch. The wrappers otherwise use uv. Their run-all options
+include the expensive experiments.
+
+\subsection{A minimal single-layer simulation}
+This example launches a small Gaussian height disturbance in a closed rotating
+basin, without wind or mass sources, and writes a fixed-scale GIF.
+\begin{lstlisting}[language=Python]
+from pathlib import Path
+import numpy as np
+from shallowwater import (
+    ModelParams, make_grid, setup_initial_state, zero_forcing,
+    compute_dt_cfl, run_model, animate_eta,
+)
+
+grid = make_grid(48, 32, 600e3, 400e3)
+params = ModelParams(H=1000., f0=1e-4, beta=0., linear=True)
+
+def initial(grid, params):
+    return setup_initial_state(
+        grid, params, mode="gaussian_bump", amp=.05, R=60e3,
+    )
+
+dt = compute_dt_cfl(grid, params, cfl=.2)
+out = run_model(
+    3600., dt, grid, params, zero_forcing, initial, save_every=4,
+)
+Path("animations").mkdir(exist_ok=True)
+movie = animate_eta(
+    out, grid, vmin=-.05, vmax=.05, remove_mean=False,
+    contour_levels=np.linspace(-.05, .05, 11),
+)
+movie.save("animations/quickstart.gif", fps=10)
+\end{lstlisting}
+The initializer returns a tuple of arrays. The result contains \code{time} and
+selected snapshot lists. Array conversion with \code{np.asarray(out["eta"])}
+gives shape $(T,N_y,N_x)$. The original runner takes full fixed time steps and
+can finish less than one step beyond \code{tmax}. Use integer step counts when
+an exact nominal endpoint is needed, and inspect the saved actual times.
+The CFL helper estimates the gravity-wave/advection limit; rotation, explicit
+viscosity and drag can impose additional restrictions.
+
+\clearpage
+\subsection{A minimal multilayer simulation}
+This is an unbalanced internal-interface bump initialized without current. It
+illustrates adjustment and is not the initialized baroclinic-instability case.
+It preserves the solid-column thickness constraint initially.
+\begin{lstlisting}[language=Python]
+import numpy as np
+from shallowwater import (
+    MultilayerParams, make_grid, reference_layer_thicknesses,
+    compute_multilayer_dt, run_multilayer_model,
+    multilayer_diagnostics, save_multilayer_restart,
+)
+
+grid = make_grid(32, 16, 800e3, 400e3, periodic_x=True)
+params = MultilayerParams(H=(500., 1500.), densities=(1025., 1027.))
+
+def initial(grid, params):
+    x, y = np.meshgrid(grid.x_c, grid.y_c)
+    xi = 2*np.exp(-((x-400e3)**2 + (y-200e3)**2)/(60e3)**2)
+    h = reference_layer_thicknesses(params, grid)
+    h[0] -= xi
+    h[1] += xi
+    return dict(
+        h=h, u=np.zeros((2, grid.Ny, grid.Nx+1)),
+        v=np.zeros((2, grid.Ny+1, grid.Nx)),
+    )
+
+dt = .5*compute_multilayer_dt(grid, params, initial(grid, params))
+out = run_multilayer_model(
+    6*3600., dt, grid, params, ic_fn=initial, save_every=10,
+    out_vars=("h", "u", "v", "z_interfaces", "lid_pressure"),
+)
+last = {key: out[key][-1] for key in ("h", "u", "v")}
+print(multilayer_diagnostics(last, grid, params)["total_energy"])
+save_multilayer_restart("multilayer_restart.npz", out["restart"])
+\end{lstlisting}
+The multilayer runner returns NumPy histories, a diagnostics mapping and a full
+restart record. Its \code{tmax} is a duration; after restart, callback and saved
+times continue in absolute seconds. The final step is shortened to finish the
+specified duration. For example:
+\begin{lstlisting}[language=Python]
+from shallowwater import load_multilayer_restart
+record = load_multilayer_restart("multilayer_restart.npz")
+continued = run_multilayer_model(
+    6*3600., dt, grid, params, restart=record, save_every=10,
+)
+\end{lstlisting}
+Grid, parameters, geometry and physical state are checked at restart. Any
+nonzero forcing and hooks used in the original run must be supplied again.
+Recompute the time step after changing depth, gravity, resolution or the model
+regime. \code{compute_multilayer_dt} includes gravity, advection, rotation,
+diffusion and configured drag limits; it does not certify arbitrary strongly
+sheared states or guarantee positive thickness under every update.
+
+\subsection{States, units and callback contracts}
+The two APIs deliberately have different contracts:
+\begin{longtable}{@{}L{0.23\linewidth}L{0.35\linewidth}L{0.35\linewidth}@{}}
+\toprule Quantity & Single layer & Multilayer\\\midrule\endhead
+Parameters & \code{ModelParams} & \code{MultilayerParams}\\
+Initializer & \code{(eta, u, v)} & Mapping with \code{h}, \code{u}, \code{v}\\
+Forcing & \code{(taux_u, tauy_v, Q_eta)}; optional fourth potential
+ \code{phi_eta} & Mapping with optional \code{taux_u}, \code{tauy_v},
+ layer-wise \code{Q}\\
+Hook result & Tuple of additive height/$u$/$v$ tendencies & Mapping with optional
+ \code{dh}, \code{du}, \code{dv}\\
+Default linearity & \code{linear=True} & \code{linear=False}\\
+Default surface & Prognostic height & \code{rigid_lid=True}\\
+\bottomrule
+\end{longtable}
+Callbacks take \code{(t, grid, params)} for forcing and
+\code{(state, t, grid, params)} for hooks; initializers take
+\code{(grid, params)}. Callbacks should not mutate the supplied state.
+The original tuple-returning forcing factories need adaptation for a
+multilayer run; use \code{forcing_fn=None} for zero multilayer forcing.
+
+SI units are used throughout: metres, seconds, m/s, kg/m$^3$, N/m$^2$ for stress,
+m/s for mass sources, s$^{-1}$ for drag and m$^2$/s for viscosity. Array shapes
+for a single snapshot are
+\begin{align*}
+ \eta &: (N_y,N_x),&h &: (N,N_y,N_x),\\
+ u_{\rm single} &: (N_y,N_x+1),&u_{\rm multi} &: (N,N_y,N_x+1),\\
+ v_{\rm single} &: (N_y+1,N_x),&v_{\rm multi} &: (N,N_y+1,N_x).
+\end{align*}
+Histories add a leading time axis. Multilayer \code{z_interfaces} contains
+$N+1$ boundary elevations, including the surface and solid bottom or moving
+reservoir interface. Optional \code{lid_pressure} exists only in rigid-lid
+output and has units m$^2$/s$^2$ (pressure divided by reference density).
+Under a solid-bottom lid, every supplied layer source must satisfy
+$\sum_i Q_i=0$ locally in each column; general uncompensated column sources are
+rejected rather than silently altered.
+
+\subsection{Bathymetry and input files}
+For the single-layer API, \code{H} is positive-down resting depth and can be a
+scalar, a zonal profile or a centre-grid map. \code{load_bathymetry} accepts
+\code{.npy}, \code{.npz}, \code{.csv} or \code{.txt} data, with an explicit grid/shape contract;
+\code{.npz} coordinate metadata are validated when supplied. Static wind maps
+are \code{.npz} archives with centre-grid \code{tau_x} and \code{tau_y} arrays.
+\code{make_wind_forcing_from_file} loads these once and returns a legacy forcing
+callback. There is no automatic geographical regridding or NetCDF loader.
+
+For multilayer solid-bottom relief, the convention is instead an upward
+bottom-height anomaly $b$:
+\[
+ D(x,y)=\sum_i H_i-b(x,y),\qquad
+ H_{N,\mathrm{ref}}=H_N-b(x,y).
+\]
+All other resting interfaces remain horizontal. Positive $b$ makes the lowest
+layer shallower; negative $b$ deepens it. For example:
+\begin{lstlisting}[language=Python]
+x, y = np.meshgrid(grid.x_c, grid.y_c)
+bottom = 100*np.exp(-((x-grid.Lx/2)/(grid.Lx/6))**2
+                   -((y-grid.Ly/2)/(grid.Ly/6))**2)
+params = MultilayerParams(
+    H=(300., 700.), densities=(1025., 1027.), bottom_height=bottom,
+)
+h_rest = reference_layer_thicknesses(params, grid)
+\end{lstlisting}
+Relief must leave the lowest resting layer positive. The parameter object
+copies the geometry immutably and includes it in restart validation. A flat
+solid-bottom lid uses a direct FFT pressure solve. Variable $D$ uses
+FFT-preconditioned conjugate gradients on the mean-zero pressure subspace,
+with an explicitly checked discrete residual and failure on nonconvergence.
+No SciPy dependency is required. Reservoir bathymetry is not implemented.
+
+\clearpage
+\section{Experiment catalogue}
+Each numbered entry is a family and can produce several animations. Scripts
+are in \code{scripts/}, and corresponding numbered notebooks are in
+\code{notebooks/}. Parameter choices and full reproduction commands are in the
+README's detailed experiment sections.
+\begingroup\small
+\begin{longtable}{@{}L{0.43\linewidth}L{0.53\linewidth}@{}}
+\toprule Family and script & What it demonstrates\\\midrule
+\endfirsthead
+\toprule Family and script & What it demonstrates (continued)\\\midrule
+\endhead
+\bottomrule\endfoot
+\textbf{01 Wind gyres}\newline\code{01_wind_gyre.py} & Wind-driven basin circulation; linear and nonlinear responses.\\[4pt]
+\textbf{02 Gravity waves}\newline\code{02_gravity_waves.py} & Gaussian disturbance with and without rotation; current directions.\\[4pt]
+\textbf{03 Tsunami shoaling}\newline\code{03_tsunami_shoaling_sponge.py} & Propagation from deep water toward a shelf, shoaling and absorption.\\[4pt]
+\textbf{04 Tides}\newline\code{04_tides.py} & Periodic tidal-potential forcing with and without rotation.\\[4pt]
+\textbf{05 Abyssal circulation}\newline\code{05_abyssal_flow.py} & Localized source and compensating sink in a rotating basin.\\[4pt]
+\textbf{06 Seiches}\newline\code{06_seiche.py} & Standing basin modes, including the (m,n)=(1,0) mode.\\[4pt]
+\textbf{07 Equatorial waves}\newline\code{07_equatorial_waves.py} & Equatorial Kelvin-wave propagation on an equatorial beta plane.\\[4pt]
+\textbf{08 Storm surge}\newline\code{08_storm_surge.py} & Moving atmospheric pressure and wind over a shallow shelf.\\[4pt]
+\textbf{09 Coastal Kelvin waves}\newline\code{09_wind_driven_kelvin_wave.py} & Alongshore wind, coastal setup and release of coastal waves.\\[4pt]
+\textbf{10 Geostrophic adjustment}\newline\code{10_geostrophic_adjustment.py} & Bump/vortex adjustment, rotation comparisons, reduced gravity and 3D views.\\[4pt]
+\textbf{11 Rossby eddies}\newline\code{11_Rossby_wave_propagation.py} & Several eddy sizes; linear/nonlinear and cyclone/anticyclone comparisons.\\[4pt]
+\textbf{12 Reduced-gravity gyres}\newline\code{12_wind_gyre_reduced_gravity.py} & Linear and nonlinear wind-driven active-layer circulation.\\[4pt]
+\textbf{13 Barotropic instability}\newline\code{13_barotropic_instability.py} & Wind-spun-up zonal jet in a periodic channel; advection comparison.\\[4pt]
+\textbf{14 Double-gyre adjustment}\newline\code{14_double_gyre_adjustment.py} & Balanced patches, reversed wind and progressively stronger wind forcing.\\[4pt]
+\textbf{15 Inertial motion}\newline\code{15_inertial_waves.py} & Inertial oscillations, inertia-gravity waves and a localized packet.\\[4pt]
+\textbf{16 Baroclinic instability}\newline\code{16_baroclinic_instability.py} & Two-layer sheared flow, growing waves, eddies and energy conversion.\\[4pt]
+\textbf{17 Beta and wind forcing}\newline\code{17_baroclinic_forcing.py} & Beta stabilization and baroclinic instability generated by surface stress.\\[4pt]
+\textbf{18 Multilayer modes}\newline\code{18_multilayer_modes.py} & Vertical modes with 2.5, three and 5.5 layers; both surface treatments.\\[4pt]
+\textbf{19 Topographic Rossby waves}\newline\code{19_topographic_rossby.py} & Opposite bottom slopes reverse propagation with planetary beta set to zero.\\[4pt]
+\textbf{20 Surface-treatment comparison}\newline\code{20_surface_comparison.py} & Matched nonlinear baroclinic instability under rigid lid and free surface.\\[4pt]
+\end{longtable}
+\endgroup
+Experiments 01--15 primarily use the single-layer/reduced-gravity API.
+Experiments 16--20 use the multilayer API. Some families compare linear and
+nonlinear runs; others compare rotation, forcing, layer closure or surface
+treatment. A coast-to-coast reflected signal is not automatically an instability:
+the dedicated instability cases include perturbation growth and energy checks.
+
+Experiment 18 defines mode indices from zero in ascending wave-speed order.
+The half-layer reservoir is inactive, and vertical section relief is explicitly
+exaggerated for display. Experiment 19 has a flat rigid lid throughout and plots
+transport streamfunction, not an evolving surface height. Experiment 20 includes the geostrophic free-surface elevation required by
+its initial current.
+
+\clearpage
+\section{Main functions and classes}
+Unless a submodule is specified, the following names are available directly
+from \code{shallowwater}. Use Python's \code{help(function)} for the complete
+signature and optional arguments. The summaries describe the current checkout.
+
+\subsection{Grids, parameters and integration}
+\begingroup\small
+\begin{longtable}{@{}L{0.43\linewidth}L{0.53\linewidth}@{}}
+\toprule Entry point & Purpose\\\midrule\endhead
+\code{Grid}; \code{make_grid} & Represent and construct a rectangular C-grid; make\_grid(Nx, Ny, Lx, Ly, periodic\_x=False) sets the geometry.\\[3pt]
+\code{ModelParams} & Single-layer gravity, resting depth, rotation, drag, viscosity and linear/nonlinear controls.\\[3pt]
+\code{MultilayerParams} & Immutable layer depths/densities, lower boundary, surface treatment, stresses/drag and optional lowest-layer relief.\\[3pt]
+\code{compute_dt_cfl} & Single-layer gravity/advection time-step estimate, with optional velocity bounds and CFL factor.\\[3pt]
+\code{run_model} & Integrate a single-layer state using tuple initial conditions/forcing; choose output fields and saving frequency.\\[3pt]
+\code{compute_multilayer_dt} & Multilayer step bound including configured wave, advection, rotation, viscosity and drag limits.\\[3pt]
+\code{run_multilayer_model} & Integrate layer thickness/transports and return selected histories, constraint diagnostics and restart state.\\[3pt]
+\code{tendencies}; \code{enforce_bcs} & Low-level single-layer tendencies and velocity boundary enforcement.\\[3pt]
+\code{backend_info}; \code{__version__} & Inspect package/backend/dependency information and installed package version.\\[3pt]
+\bottomrule
+\end{longtable}
+\endgroup
+
+\subsection{Initial conditions and forcing}
+\begingroup\small
+\begin{longtable}{@{}L{0.43\linewidth}L{0.53\linewidth}@{}}
+\toprule Entry point & Purpose\\\midrule\endhead
+\code{setup_initial_state} & Create a resting state or Gaussian bump, returning eta/u/v arrays.\\[3pt]
+\code{geostrophic_velocities_from_eta} & Estimate balanced staggered currents from a height field; optional balance scaling and boundary taper.\\[3pt]
+\code{zero_forcing} & Return zero wind and source fields for the original API.\\[3pt]
+\code{uniform_wind_forcing} & Uniform stress with optional ramp and shut-off.\\[3pt]
+\code{wind_gyre_forcing} & Sinusoidal meridional stress profile for basin circulation.\\[3pt]
+\code{center_wind_to_staggered} & Interpolate cell-centred stress maps to velocity faces, respecting the periodic seam.\\[3pt]
+\code{make_wind_forcing} & Build a callback from static centre-grid stress maps and an optional time envelope.\\[3pt]
+\code{make_wind_forcing_from_file} & Read stress maps from an NPZ archive and build the original-API callback.\\[3pt]
+\code{tidal_potential_forcing} & Apply a time-dependent imposed tidal potential.\\[3pt]
+\code{stommel_arons_forcing} & Localized source plus exactly compensating uniform sink; optional ramp.\\[3pt]
+\code{storm_surge_forcing} & Moving atmospheric pressure anomaly and wind stress.\\[3pt]
+\code{coastal_alongshore_wind_forcing} & Alongshore coastal wind band, including time modulation options.\\[3pt]
+\bottomrule
+\end{longtable}
+\endgroup
+
+\subsection{Depth, absorption and visualization}
+\begingroup\small
+\begin{longtable}{@{}L{0.43\linewidth}L{0.53\linewidth}@{}}
+\toprule Entry point & Purpose\\\midrule\endhead
+\code{center_depth} & Normalize the original depth specification onto cell centres.\\[3pt]
+\code{depth_on_u}; \code{depth_on_v} & Compute resting depth on the corresponding staggered faces.\\[3pt]
+\code{shelf_bathymetry} & Construct a deep-ocean-to-coastal-shelf depth map.\\[3pt]
+\code{load_bathymetry} & Read and validate a cell-centred depth map on the supplied grid.\\[3pt]
+\code{wave_speed} & Return the original model gravity-wave speed field.\\[3pt]
+\code{sponge_mask_eta} & Build a smoothly increasing cell-centred boundary absorption mask.\\[3pt]
+\code{make_sponge_hook} & Create original-API height/velocity damping tendencies in selected boundary bands.\\[3pt]
+\code{animate_eta} & Animate saved height, with fixed colour limits, contours, optional current arrows, and GIF/video export.\\[3pt]
+\code{animate_eta_spectrum} & Animate two-dimensional spatial power spectra of saved height.\\[3pt]
+\code{coast_hovmoller} & Plot perimeter height against time as a coastal Hovmoller diagram.\\[3pt]
+\code{plot_forcings} & Display stress and thickness-source maps for a selected time.\\[3pt]
+\bottomrule
+\end{longtable}
+\endgroup
+
+\subsection{Multilayer initialization, diagnostics and persistence}
+\begingroup\small
+\begin{longtable}{@{}L{0.43\linewidth}L{0.53\linewidth}@{}}
+\toprule Entry point & Purpose\\\midrule\endhead
+\code{reference_layer_thicknesses} & Return writable resting thickness arrays, including any lowest-layer relief.\\[3pt]
+\code{column_depth} & Return fixed solid-column depth, scalar or a two-dimensional array.\\[3pt]
+\code{multilayer_normal_modes} & Return flat-reference wave speeds and thickness/velocity vectors, sorted slowest first.\\[3pt]
+\code{modal_initial_state} & Create a nonrotating right-moving periodic plane-wave seed for a chosen vertical mode.\\[3pt]
+\code{multilayer_diagnostics} & Layer volume/momentum, kinetic and available potential energy, mean/eddy decomposition, PV and enstrophy integrals.\\[3pt]
+\code{multilayer_pv} & Estimate cell-centre layer potential vorticity (f+relative vorticity)/h.\\[3pt]
+\code{multilayer_energy_budget} & Diagnose actual energy tendency, wind/source/hook work, drag/viscosity work and numerical residual.\\[3pt]
+\code{save_multilayer_restart} & Write the complete transport checkpoint and grid/parameter metadata without pickle.\\[3pt]
+\code{load_multilayer_restart} & Read and validate the checkpoint for continuation.\\[3pt]
+\bottomrule
+\end{longtable}
+\endgroup
+
+\subsection{Additional multilayer tools in submodules}
+Import geometry and hydrostatic helpers from \code{shallowwater.multilayer}:
+\begin{itemize}
+\item \code{layer_elevations(h, params)}: all absolute boundary elevations,
+ positive upward, including surface and bottom/reservoir interface.
+\item \code{pressure_coupling(params)}: the symmetric thickness-to-potential
+ matrix; it omits the unknown common lid pressure for a solid rigid column.
+\item \code{hydrostatic_potential(h, params, lid_pressure=...)}: pressure
+ potentials; a solid-bottom lid requires explicit diagnostic lid pressure.
+\item \code{linear_wave_speeds(params)}: flat-reference long-wave speeds.
+ Topographic configurations need an explicit local \code{reference_thickness}
+ vector rather than an assumed global mode speed.
+\item \code{validate_multilayer_state(state, grid, params)}: validate
+ positive thickness, geometry and finite staggered arrays.
+\end{itemize}
+The module \code{shallowwater.multilayer_benchmarks} provides:
+\begin{itemize}
+\item \code{phillips_reference} and \code{phillips_initial_state}: the
+restricted flat, two-layer Phillips reference and initialization.
+\item \code{interface_mode_amplitude} and \code{fit_exponential_growth}:
+channel-mode extraction and measured perturbation growth.
+\end{itemize} The QG
+reference is an asymptotic comparison, not an exact full-SW dispersion relation.
+For forcing or plotting in existing experiments, prefer adapting the numbered
+script rather than treating private underscore-prefixed rendering helpers as
+public APIs.
+
+\section{Validation, cost and practical limits}
+\subsection{Checks and evidence}
+Install pytest separately for development checks, then run:
+\begin{lstlisting}[language=bash]
+python -m pip install pytest
+SHALLOWWATER_USE_NUMBA=0 python -m pytest -q
+SHALLOWWATER_USE_NUMBA=1 python -m pytest -q
+python tools/validate_multilayer_configurations.py
+python tools/validate_multilayer.py
+python tools/benchmark_multilayer.py --profile --memory
+\end{lstlisting}
+At the documented M6 checkpoint, 240 tests pass with each backend. Physical
+checks cover rest/balance, gravity and Rossby modes, mass budgets, energy/PV
+behaviour, drag and interfacial exchange, nonlinear time convergence, spatial
+convergence, backend agreement, restarts and growth against a QG reference.
+The configuration matrix propagates all 40 gravity modes for 1, 2, 3 and 5
+active layers across both surface and lower-boundary choices. A one-layer solid
+rigid column has no gravity mode and is tested through barotropic dynamics.
+
+Bathymetry checks include exact rest, manufactured variable-depth pressure,
+weighted orthogonal projection, energy, source/forcing behaviour and
+geometry-aware restart parity. Topographic Rossby waves reverse direction with
+the bottom slope. A separate 180-day nonlinear two-layer comparison checks
+rigid-lid/free-surface growth and interface agreement through saturation.
+Detailed evidence and reproduction paths are in
+\code{docs/multilayer_validation.md}; equations and contracts are in
+\code{docs/multilayer.md}. The completed scope and deferred work are tracked in
+\code{MULTILAYER_PLAN.md}.
+
+\subsection{Cost and limitations}
+The explicit free-surface solid-bottom model resolves the fast external gravity
+mode; it can need much shorter time steps than rigid lid. Variable-depth
+pressure requires several iterative inversions rather than one direct constant-
+depth solve. Numba can reduce runtime after compilation, but timings depend on
+grid, layer count, parameters and hardware. Save fewer fields or frames when
+memory is limited: approximate h/u/v history storage in bytes is
+\[
+ 8TN\bigl[N_yN_x+N_y(N_x+1)+(N_y+1)N_x\bigr]
+\]
+for $T$ snapshots of double-precision multilayer fields, before diagnostics,
+interfaces, pressure and work arrays. A restart is a continuation state, not a
+substitute for a time history.
+
+Supported multilayer geometry is a fully wet rectangular grid with fixed,
+stable Boussinesq densities and positive layers. Relief is confined to the
+lowest layer over a solid bottom. There is no general wetting/drying,
+outcropping, entrainment, active density evolution, arbitrary open boundary,
+moving topography or inactive-reservoir bathymetry. General-N gravity waves and
+weak nonlinear flows have been validated through five active layers;
+finite-amplitude instability validation is currently two-layer. Strongly
+sheared topographic instability is not certified by the wave cases.
+
+The multilayer runner rejects invalid thickness rather than clipping it into a
+valid column. Its transport scheme is not generally positivity preserving.
+The original single-layer API has configurable depth/velocity/vorticity guards
+that are not a physical wetting/drying scheme. The current spatial operators do
+not conserve energy and PV exactly; their numerical residuals and convergence
+must be checked for a new regime. These scope limits keep interpretation of the
+teaching animations tied to the measured numerical evidence.
+
+\end{document}

@@ -160,3 +160,39 @@ def u_on_v_nb(u):
         for i in range(Nx):
             out[j, i] = 0.25 * (u[j-1, i] + u[j-1, i+1] + u[j, i] + u[j, i+1])
     return out
+
+
+@njit(cache=True)
+def periodic_laplacian_nb(a, dx, dy, duplicate_endpoint):
+    """Periodic x, copied y ghosts; u has a duplicate endpoint column."""
+    ny=a.shape[0];nx=a.shape[1]-int(duplicate_endpoint)
+    result=np.empty_like(a)
+    for j in range(ny):
+        jm=max(0,j-1);jp=min(ny-1,j+1)
+        for i in range(nx):
+            im=(i-1)%nx;ip=(i+1)%nx
+            result[j,i]=(a[j,ip]-2*a[j,i]+a[j,im])/dx**2+(a[jp,i]-2*a[j,i]+a[jm,i])/dy**2
+        if duplicate_endpoint:result[j,nx]=result[j,0]
+    return result
+
+
+@njit(cache=True)
+def curl_periodic_on_center_nb(u, v, dx, dy):
+    """Four-corner curl average, periodic x and zero wall corner shear."""
+    ny=u.shape[0];nx=v.shape[1]
+    result=np.empty((ny,nx),dtype=u.dtype)
+    for j in range(ny):
+        for i in range(nx):
+            im=(i-1)%nx;ip=(i+1)%nx
+            lower_left=(v[j,i]-v[j,im])/dx
+            lower_right=(v[j,ip]-v[j,i])/dx
+            upper_left=(v[j+1,i]-v[j+1,im])/dx
+            upper_right=(v[j+1,ip]-v[j+1,i])/dx
+            if j>0:
+                lower_left-=(u[j,i]-u[j-1,i])/dy
+                lower_right-=(u[j,i+1]-u[j-1,i+1])/dy
+            if j<ny-1:
+                upper_left-=(u[j+1,i]-u[j,i])/dy
+                upper_right-=(u[j+1,i+1]-u[j,i+1])/dy
+            result[j,i]=.25*(lower_left+upper_left+lower_right+upper_right)
+    return result

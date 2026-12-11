@@ -11,7 +11,16 @@ from shallowwater import ModelParams, make_grid, run_model, zero_forcing
 SCRIPTS = Path(__file__).resolve().parents[1]/'scripts'
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
-from _rossby_comparison import case_setup, sampled_integration
+from _rossby_comparison import case_setup, sampled_integration, coarse_movie_history
+
+
+def test_tiny_movie_uses_coarse_saved_states_from_start_to_end():
+    dt = 10.
+    steps = np.unique(np.r_[np.arange(0, 101, 10), np.arange(0, 31)])
+    data = dict(time=steps*dt, eta=steps[:, None, None].astype(float))
+    movie = coarse_movie_history(data, dt, 11)
+    np.testing.assert_array_equal(movie['time'], np.arange(0, 101, 10)*dt)
+    np.testing.assert_array_equal(movie['eta'][:, 0, 0], np.arange(0, 101, 10))
 
 
 def test_cyclonic_tiny_setup_is_exactly_the_opposite_initial_state():

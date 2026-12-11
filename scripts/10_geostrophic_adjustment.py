@@ -162,6 +162,47 @@ def render(args, grid, params, data, mask, series):
     plt.close(fig)
 
 
+def render_large_map(args, grid, params, data, *, variant="large"):
+    """A standard eta_10-style map of the rotating reduced-gravity history."""
+    from matplotlib.animation import FuncAnimation
+    fields = data['eta']-data['eta'].mean(axis=(1, 2), keepdims=True)
+    limit = max(float(np.percentile(np.abs(fields), 98.)), 1e-6)
+    reference_scale = args.output_dir/'experiment_10_large.json'
+    if variant == 'small' and reference_scale.exists():
+        limit = max(abs(value) for value in json.loads(reference_scale.read_text())['color_limits'])
+    levels = np.linspace(-limit, limit, 21)
+    # Reserve fixed axes: repeated constrained-layout passes otherwise make
+    # the colourbar grow while the first animation frames are being drawn.
+    fig = plt.figure(figsize=(6, 5))
+    ax = fig.add_axes((.12, .13, .64, .768))
+    colorbar_ax = fig.add_axes((.81, .13, .035, .768))
+    image = ax.imshow(fields[0], origin='lower', cmap='RdBu_r', vmin=-limit, vmax=limit,
+                       extent=(0, grid.Lx/1e3, 0, grid.Ly/1e3), aspect='equal')
+    fig.colorbar(image, cax=colorbar_ax, label='η anomaly [m]')
+    ax.set(xlabel='x [km]', ylabel='y [km]')
+    X, Y = np.meshgrid(grid.x_c/1e3, grid.y_c/1e3)
+    contours = [None]
+    def update(i):
+        image.set_data(fields[i])
+        if contours[0] is not None:
+            contours[0].remove()
+        contours[0] = ax.contour(X, Y, fields[i], levels=levels, colors='k',
+                                  linewidths=.6, alpha=.8)
+        ax.set_title('Reduced-gravity geostrophic adjustment\n'
+                     f'H = {params.H:g} m, g′ = {params.g:g} m/s²; t = {data["time"][i]/3600:.1f} hours')
+    animation = FuncAnimation(fig, update, frames=len(data['time']), interval=100, blit=False)
+    pending = args.output_dir/f'eta_10_{variant}_pending.gif'
+    animation.save(str(pending), writer='pillow', fps=10, dpi=150)
+    pending.replace(args.output_dir/f'eta_10_{variant}.gif')
+    fig.savefig(args.output_dir/f'eta_10_{variant}_final.png', dpi=150)
+    plt.close(fig)
+    (args.output_dir/f'experiment_10_{variant}.json').write_text(json.dumps(dict(
+        source=f'experiment_10_3d_{variant}_rotating.npz', parameters=asdict(params),
+        time_seconds=data['time'].tolist(), frame_count=len(data['time']), fps=10,
+        remove_mean=True, color_limits=[-limit, limit], contour_levels=levels.tolist(),
+        source_eta_sha256=hashlib.sha256(data['eta'].tobytes()).hexdigest()), indent=2)+'\n')
+
+
 def make_parser():
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
@@ -173,9 +214,14 @@ def make_parser():
     parser.add_argument('--quick', action='store_true')
     parser.add_argument('--smoke', action='store_true')
     parser.add_argument('--replot', action='store_true')
-    parser.add_argument('--view', choices=('2d', '3d', 'both'), default='2d',
-                        help='Render the standard map, a 3D surface, or both.')
-    parser.add_argument('--hours', type=float, default=36., help='Duration of the 3D comparison in hours.')
+    parser.add_argument('--view', choices=('2d', '3d', 'both', 'large-map', 'small-map'), default='2d',
+                        help='Standard map, 3D surfaces, both, or the saved rotating large-case map.')
+    parser.add_argument('--3d-case', dest='three_d_case', choices=('both', 'original', 'large', 'small'),
+                        default='both', help='Original vortex, large or small reduced-gravity bump, or original and large.')
+    parser.add_argument('--hours', type=float, default=5., help='Duration of the 3D comparison in hours.')
+    parser.add_argument('--large-max-days', type=float, default=2000., help='Maximum reduced-gravity integration before checking convergence failure.')
+    parser.add_argument('--large-frame-hours', type=float, default=3., help='Saved frame interval for the reduced-gravity comparison.')
+    parser.add_argument('--large-hours', type=float, default=300., help='Reduced-gravity duration in hours; zero selects automatic balance convergence.')
     return parser
 
 
@@ -183,17 +229,41 @@ def run_experiment(args):
     if min(args.periods, args.sponge_hours, args.sponge_width_km, args.hours) <= 0 or args.frames < 2:
         raise ValueError('Use positive durations/width and at least two frames.')
     args.output_dir.mkdir(parents=True, exist_ok=True)
+    if args.view in ('large-map', 'small-map'):
+        variant = 'large' if args.view == 'large-map' else 'small'
+        metadata = json.loads((args.output_dir/f'experiment_10_3d_{variant}_rotating.json').read_text())['configuration']
+        grid = make_grid(metadata['Nx'], metadata['Ny'], metadata['Lx'], metadata['Ly'])
+        params = ModelParams(**metadata['parameters'])
+        with np.load(args.output_dir/f'experiment_10_3d_{variant}_rotating.npz', allow_pickle=False) as saved:
+            data = {key: saved[key] for key in ('eta', 'time')}
+        render_large_map(args, grid, params, data, variant=variant)
+        return data, dict(final_time_hours=float(data['time'][-1]/3600))
     if args.view in ('2d', 'both'):
         grid, params, data, mask, series, summary = run_case(args)
         render(args, grid, params, data, mask, series)
     if args.view in ('3d', 'both'):
         from _adjustment_3d import render_3d, run_3d_case
-        grid, params, data = run_3d_case(args, setup_experiment,
-                                        ic_balanced_fraction, momentum_sponge)
-        _, _, nonrotating = run_3d_case(args, setup_experiment,
-                                        ic_balanced_fraction, momentum_sponge, f0=0.)
-        summary = dict(final_time_hours=float(data['time'][-1]/3600))
-        render_3d(args, grid, params, data, nonrotating)
+        selection = getattr(args, 'three_d_case', 'both')
+        variants = ('linear', 'large') if selection == 'both' else (('linear',) if selection == 'original' else (selection,))
+        results, parameter_sets = {}, {}
+        for variant in variants:
+            results[variant] = {}
+            for rotation, f0 in (('rotating', None), ('nonrotating', 0.)):
+                duration = results[variant]['rotating']['time'][-1] if variant in ('large', 'small') and rotation == 'nonrotating' else None
+                if variant in ('large', 'small') and rotation == 'rotating' and getattr(args, 'large_hours', 300.) != 0:
+                    duration = getattr(args, 'large_hours', 300.)*3600
+                grid, params, history = run_3d_case(args, setup_experiment,
+                                ic_balanced_fraction, momentum_sponge, f0=f0, variant=variant,
+                                duration_seconds=duration)
+                results[variant][rotation] = history
+                if rotation == 'rotating':
+                    parameter_sets[variant] = params
+        for variant in variants:
+            render_3d(args, grid, parameter_sets[variant], results[variant], variant=variant)
+            if variant in ('large', 'small'):
+                render_large_map(args, grid, parameter_sets[variant], results[variant]['rotating'], variant=variant)
+        data = results[variants[0]]['rotating']
+        summary = dict(final_time_hours=float(data['time'][-1]/3600), variants=list(results))
     return data, summary
 
 

@@ -192,6 +192,18 @@ def comparison_diagnostics(results, folder, stem, *, polarity=1):
     return summary
 
 
+def coarse_movie_history(data, dt, frames):
+    """Select the original coarse saved states, without time interpolation."""
+    steps = int(round(data['time'][-1]/dt))
+    stride = max(1, int(np.ceil(steps/(frames-1))))
+    requested = np.unique(np.r_[np.arange(0, steps+1, stride), steps]).astype(int)
+    saved = np.rint(data['time']/dt).astype(int)
+    indices = np.searchsorted(saved, requested)
+    if np.any(indices >= len(saved)) or not np.array_equal(saved[indices], requested):
+        raise ValueError('Saved history is missing coarse movie frames.')
+    return {**data, 'time': data['time'][indices], 'eta': data['eta'][indices]}
+
+
 def run_comparison(args, name):
     folder = Path(args.output_dir); folder.mkdir(parents=True, exist_ok=True)
     grid, params, initial, dt, indices, details = case_setup(name, args)
@@ -226,9 +238,13 @@ def run_comparison(args, name):
         results[kind] = data
     np.testing.assert_allclose(results['linear']['time'], results['nonlinear']['time'], rtol=0., atol=1e-7)
     np.testing.assert_array_equal(results['linear']['eta'][0], results['nonlinear']['eta'][0])
-    render_eta_animation(results['linear'], grid, folder, stem, label=label,
-                         radius=radius, radius_label=radius_label, nonlinear=results['nonlinear'],
-                         early_sampling=name.startswith('tiny') and not args.smoke)
+    movie = {kind: coarse_movie_history(data, dt, args.frames)
+             if name.startswith('tiny') else data for kind, data in results.items()}
+    render_eta_animation(movie['linear'], grid, folder, stem, label=label,
+                         radius=radius, radius_label=radius_label, nonlinear=movie['nonlinear'])
+    (folder/f'experiment_11_{stem}_movie.json').write_text(json.dumps(dict(
+        sampling='coarse throughout', fps=10, frame_count=len(movie['linear']['time']),
+        time_seconds=movie['linear']['time'].tolist()), indent=2)+'\n')
     comparison_diagnostics(results, folder, stem, polarity=-1 if name == 'tiny-cyclonic' else 1)
     return results
 

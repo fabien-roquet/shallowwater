@@ -86,6 +86,9 @@ def render_gyre_animations(args, grid, times, control, patch, reverse_control,
 
 def replot_saved(args):
     """Render saved fields without repeating the integrations."""
+    if getattr(args, 'extend_wind_days', None) is not None:
+        from _gyre_wind_extend import assemble_extension
+        return assemble_extension(args)
     if args.increase_wind:
         from _gyre_wind_sweep import render_wind_sweep
         return render_wind_sweep(args)
@@ -103,6 +106,9 @@ def replot_saved(args):
 
 def run_experiment(args):
     args.output_dir.mkdir(parents=True, exist_ok=True)
+    if getattr(args, 'extend_wind_days', None) is not None:
+        from _gyre_wind_extend import run_wind_extension
+        return run_wind_extension(args)
     if args.increase_wind:
         from _gyre_wind_sweep import run_wind_sweep
         return run_wind_sweep(args)
@@ -194,6 +200,8 @@ def run_experiment(args):
 def make_parser():
     parser = arguments(__doc__)
     parser.set_defaults(frames=120)
+    parser.add_argument('--extend-wind-days', type=float, default=None,
+                        help='Continue the displayed wind sweep at its final wind for this many days.')
     parser.add_argument('--part', choices=('all', 'patches', 'wind-ramp'), default='all',
                         help='Choose the patch comparison, wind-ramp comparison, or both.')
     parser.add_argument('--increase-wind', action='store_true', help='Continue both saved baseline gyres through increasing wind levels.')

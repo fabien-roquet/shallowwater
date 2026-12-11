@@ -10,6 +10,8 @@ from .operators import (
     grad_y_on_v, u_on_v, divergence,
 )
 from . import operators as base
+if base.USE_NUMBA:
+    from .operators_numba import periodic_laplacian_nb, curl_periodic_on_center_nb
 
 
 def avg_center_to_u(c):
@@ -39,16 +41,22 @@ def _laplacian(a, dx, dy):
 
 
 def laplacian_u(u, dx, dy):
+    if base.USE_NUMBA:
+        return periodic_laplacian_nb(u, dx, dy, True)
     lap = _laplacian(u[:, :-1], dx, dy)
     return np.concatenate((lap, lap[:, :1]), axis=1)
 
 
 def laplacian_v(v, dx, dy):
+    if base.USE_NUMBA:
+        return periodic_laplacian_nb(v, dx, dy, False)
     return _laplacian(v, dx, dy)
 
 
 def curl_on_center(u, v, dx, dy):
     """Corner curl averaged to centres, with periodic x and free-slip y."""
+    if base.USE_NUMBA:
+        return curl_periodic_on_center_nb(u, v, dx, dy)
     dvdx = (v - np.roll(v, 1, axis=1)) / dx
     dudy = np.zeros((u.shape[0] + 1, u.shape[1] - 1))
     dudy[1:-1] = (u[1:, :-1] - u[:-1, :-1]) / dy

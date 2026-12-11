@@ -1,4 +1,11 @@
 from .params import ModelParams
+from .multilayer import MultilayerParams, reference_layer_thicknesses, column_depth
+from .multilayer_modes import multilayer_normal_modes, modal_initial_state
+from .multilayer_diagnostics import multilayer_pv, multilayer_diagnostics, multilayer_energy_budget
+from .multilayer_runner import (
+    run_multilayer_model, compute_multilayer_dt,
+    save_multilayer_restart, load_multilayer_restart,
+)
 from .grid import Grid, make_grid
 from importlib.metadata import PackageNotFoundError, version
 import platform
@@ -49,6 +56,18 @@ def backend_info():
 
 __all__ = [
     "ModelParams",
+    "MultilayerParams",
+    "reference_layer_thicknesses",
+    "column_depth",
+    "multilayer_normal_modes",
+    "modal_initial_state",
+    "multilayer_pv",
+    "multilayer_diagnostics",
+    "multilayer_energy_budget",
+    "run_multilayer_model",
+    "compute_multilayer_dt",
+    "save_multilayer_restart",
+    "load_multilayer_restart",
     "Grid",
     "make_grid",
     "zero_forcing",

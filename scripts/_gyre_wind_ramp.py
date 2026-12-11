@@ -178,9 +178,11 @@ def render_wind_ramp(args, archive_name="experiment_14_wind_ramp"):
         field = args.ramp_field
         key, label = ('eta', 'surface height η [m]') if field == 'eta' else ('zeta', 'relative vorticity [s⁻¹]')
         stress = saved['wind_stress_peak']
-        selected = np.unique(np.linspace(0, len(times)-1, min(241, len(times))).astype(int))
         sweep_meta_path = args.output_dir/(archive_name+'.json')
         sweep_meta = json.loads(sweep_meta_path.read_text()) if archive_name.endswith('sweep') else None
+        frame_count = sweep_meta.get('movie_frame_count', 241) if sweep_meta else 241
+        target_times = np.linspace(times[0], times[-1], min(frame_count, len(times)))
+        selected = np.unique(np.minimum(np.searchsorted(times, target_times), len(times)-1))
         def subtitle(i):
             frame = selected[i]
             line = f'Identical wind: peak stress = {stress[frame]:.3f} N m⁻²'
